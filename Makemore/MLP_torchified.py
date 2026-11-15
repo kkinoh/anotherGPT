@@ -72,10 +72,58 @@ class Tanh:
     def parameters(self):
         return []
 
+class Embedding:
+    def __init__(self, num_enbeddings: int, dimension: int):
+        self.weight = torch.randn((num_enbeddings, dimension), generator=g)
+
+        return
+
+    def __call__(self, IX: int):
+        self.out = self.weight[IX]
+
+        return self.out
+
+    def parameters(self):
+        return [self.weight]
+
+class FlattenConsecutive:
+    def __init__(self, n: int):
+        self.n = n
+
+        return
+
+    def __call__(self, x: torch.Tensor):
+        B, T, C = x.shape
+        x = x.view(B, T // self.n, C * self.n)
+        if x.shape[1] == 1:
+            x = x.squeeze(1)
+        self.out = x
+
+        return self.out
+
+    def parameters(self):
+        return []
+
+class Sequential:
+    def __init__(self, layers: list):
+        self.layers = layers
+
+        return
+
+    def __call__(self, x: torch.Tensor):
+        for layer in self.layers:
+            x = layer(x)
+        self.out = x
+
+        return self.out
+
+    def parameters(self):
+        return [p for layer in self.layers for p in layer.parameters()]
+
 if __name__ == "__main__":
     EMBEDDING = 10 # Dimension of embedding vector: turning character (encoded) into vector
     NEURONS = 100
-    BLOCK_SIZE = 5
+    BLOCK_SIZE = 8
 
     _NAMES_FILE = Path(__file__).with_name('names.txt')
     words = import_words(_NAMES_FILE, encoding_method='utf-8')
@@ -93,6 +141,7 @@ if __name__ == "__main__":
     Xval, Yval = _build(split[1])
     Xtest, Ytest = _build(split[2])
 
+    """    
     C = torch.randn((vocab.size), EMBEDDING)
     layers = [
         Linear(EMBEDDING * BLOCK_SIZE, NEURONS, bias=False), BatchNorm1d(NEURONS), Tanh(),
@@ -101,14 +150,23 @@ if __name__ == "__main__":
         Linear(               NEURONS, NEURONS, bias=False), BatchNorm1d(NEURONS), Tanh(),
         Linear(            NEURONS, vocab.size, bias=False), BatchNorm1d(vocab.size)
     ]
+    """
 
+    model = Sequential([
+        Embedding(vocab.size, EMBEDDING),
+        FlattenConsecutive(2), Linear(EMBEDDING * 2, NEURONS, bias=False), BatchNorm1d(NEURONS), Tanh(),
+        FlattenConsecutive(2), Linear(NEURONS * 2, NEURONS, bias=False), BatchNorm1d(NEURONS), Tanh(),
+        FlattenConsecutive(2), Linear(NEURONS * 2, NEURONS, bias=False), BatchNorm1d(NEURONS), Tanh(),
+        Linear(NEURONS, vocab.size)
+    ])
+    
     with torch.no_grad():
-        layers[-1].gamma *= 0.1 # Make last layer less confident.
-        for layer in layers[:-1]:
+        model.layers[-1].weight *= 0.1 # Make last layer less confident.
+        for layer in model.layers[:-1]:
             if isinstance(layer, Linear):
                 layer.weight *= (5 / 3 / (layer.weight.shape[0] ** 0.5))
 
-    parameters = [p for layer in layers for p in layer.parameters()] + [C]
+    parameters = model.parameters()
     for p in parameters:
         p.requires_grad = True
 
@@ -120,11 +178,8 @@ if __name__ == "__main__":
         ix = torch.randint(0, X.shape[0], (BATCH_SIZE, ), generator=g)
         Xb, Yb = X[ix], Y[ix]
 
-        emb = C[Xb]
-        x = emb.view(emb.shape[0], -1)
-        for layer in layers:
-            x = layer(x)
-        loss = F.cross_entropy(x, Yb)
+        logits = model(Xb)
+        loss = F.cross_entropy(logits, Yb)
 
         # Backward.
         for p in parameters:
