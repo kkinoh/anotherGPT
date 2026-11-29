@@ -1,4 +1,6 @@
 import regex as re
+import unicodedata
+from TokenizerBase import *
 
 ids = [] # ...
 
@@ -9,10 +11,10 @@ def get_stats(ids: list[int]):
 
     return counts
 
-stats = get_stats(ids)
-sorted_stats = sorted(((v, k) for k, v in stats.items()), reverse=True)
+# stats = get_stats(ids)
+# sorted_stats = sorted(((v, k) for k, v in stats.items()), reverse=True)
 
-top_pair = max(stats, key=stats.get)
+# top_pair = max(stats, key=stats.get)
 
 def merge(ids: list[int], pair: list[int], idx: int):
     newids = []
@@ -46,15 +48,16 @@ for i in range(num_merges):
 
 
 """Below: Exercise from minbpe."""
-class BasicTokenizer:
+
+
+class BasicTokenizer(Tokenizer):
     def __init__(self):
-        self.encoding = {}
-        self.decoding = {} # int -> byte
-        # Correct but not here: self.decoding = dict((i, s) for s, i in self.encoding.items())
+        super().__init__()
+
         return
 
     def train(self, text: str, vocab_size: int, verbose: bool=False):
-        return
+        raise NotImplementedError
 
     def encode(self, text: str) -> list[int]:
         result = list(text.encode("utf-8"))
@@ -80,5 +83,15 @@ class BasicTokenizer:
         return result
 
 
-GPT4_SPLIT_PATTERN = r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"""
-split_pattern = re.compile(GPT4_SPLIT_PATTERN)
+# GPT4_SPLIT_PATTERN = r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"""
+# split_pattern = re.compile(GPT4_SPLIT_PATTERN)
+
+import tiktoken
+
+# GPT-2: does not merge spaces.
+# enc2 = tiktoken.get_encoding("gpt2")
+
+# GPT-4: merges spaces.
+# enc4 = tiktoken.get_encoding("cl100k_base")
+
+
