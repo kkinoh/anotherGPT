@@ -1,5 +1,24 @@
 import unicodedata
 
+def merge(ids: list[int], pair: list[int], idx: int) -> list[int]:
+    newids = []
+    i = 0
+    while i < len(ids):
+        if i < len(ids) - 1 and ids[i] == pair[0] and ids[i + 1] == pair[1]:
+            newids.append(idx)
+            i += 2
+        else:
+            newids.append(ids[i])
+            i += 1
+
+    return newids
+
+def get_stats(ids: list[int], counts=None) -> dict[tuple[int, int], int]:
+    counts = {} if counts is None else counts
+    for consec in zip(ids, ids[1:]):
+        counts[consec] = counts.get(consec, 0) + 1
+
+    return counts
 
 """Helper functions from minbpe."""
 def replace_control_characters(s: str) -> str:
@@ -24,10 +43,22 @@ def render_token(t: bytes) -> str:
 
 class Tokenizer:
     def __init__(self):
-        self.encoding = {}
-        self.decoding = {} # int -> byte
-        # Correct but not here: self.decoding = dict((i, s) for s, i in self.encoding.items())
+        self.merges = {}
+        self.vocab = {} # int -> byte
+        self.pattern = ""
+        self.special_tokens = {}
+        self.inverse_special_tokens = {}
+        self.vocab = self._build_vocab()
         return
+
+    def _build_vocab(self):
+        vocab = {idx: bytes([idx]) for idx in range(256)} # int -> bytes
+        for (fir, sec), idx in self.merges.items(): # Expand encoding
+            vocab[idx] = vocab[fir] + vocab[sec]
+        for special, idx in self.special_tokens.items():
+            vocab[idx] = special.encode("utf-8")
+
+        return vocab
 
     def train(self, *args):
         raise NotImplementedError
@@ -107,4 +138,5 @@ class Tokenizer:
                 idx += 1
         self.merges = merges
         self.special_tokens = special_tokens
+        self.inverse_special_tokens = {idx: tok for tok, idx in special_tokens.items()}
         self.vocab = self._build_vocab()
